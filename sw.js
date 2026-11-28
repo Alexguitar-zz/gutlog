@@ -1,4 +1,4 @@
-var CACHE = 'gutlog-v15';
+var CACHE = 'gutlog-v16';
 var ASSETS = ['./', './index.html', './compare.html', './bristol.jpg', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {

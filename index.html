@@ -61,6 +61,85 @@
   .hero .lastline{font-size:13px;color:var(--ink-2);min-height:20px}
   .hero .lastline b{color:var(--accent);font-weight:600}
 
+  /* ---------- AI 協作練習室（demo） ---------- */
+  .ai-intro{
+    display:none;margin:12px 22px 0;padding:16px 16px 14px;
+    background:var(--ink);color:var(--paper);border-radius:18px;
+  }
+  .ai-intro .ai-k{font-size:11px;letter-spacing:.2em;color:#D9CBB4;margin-bottom:6px}
+  .ai-intro .ai-t{font-family:var(--serif);font-size:22px;line-height:1.25;margin-bottom:7px}
+  .ai-intro .ai-c{font-size:12.5px;line-height:1.65;color:#E8DFCE}
+  .ai-intro .ai-flow{
+    margin-top:10px;padding-top:9px;border-top:1px solid rgba(244,239,228,.22);
+    font-size:10.5px;line-height:1.55;color:#BCAF99;letter-spacing:.04em;
+  }
+  .ai-intro .ai-actions{display:flex;gap:8px;margin-top:12px}
+  .ai-intro button{
+    border:none;border-radius:11px;padding:10px 12px;cursor:pointer;
+    font-family:var(--sans);font-size:12.5px;font-weight:600;letter-spacing:.06em;
+  }
+  .ai-intro .ai-open{flex:1.2;background:var(--paper);color:var(--ink)}
+  .ai-intro .ai-play{flex:1;background:transparent;color:var(--paper);border:1px solid rgba(244,239,228,.45)}
+
+  .ai-chat{
+    position:fixed;inset:0;z-index:50;display:none;
+    background:var(--paper);
+  }
+  .ai-chat.show{display:block}
+  .ai-shell{height:100%;max-width:480px;margin:0 auto;display:flex;flex-direction:column;background:var(--paper)}
+  .ai-head{
+    padding:calc(env(safe-area-inset-top,0px) + 16px) 20px 12px;
+    display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    border-bottom:1px solid var(--line);background:var(--paper);
+  }
+  .ai-head .t{font-family:var(--serif);font-size:21px;letter-spacing:.04em}
+  .ai-head .s{font-size:11px;color:var(--ink-2);margin-top:4px;line-height:1.4}
+  .ai-close{
+    flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink-2);
+    border-radius:10px;padding:8px 11px;font-size:12px;cursor:pointer;font-family:var(--sans);
+  }
+  .ai-guard{
+    margin:10px 20px 0;padding:9px 11px;border:1px dashed var(--line);border-radius:12px;
+    font-size:11px;line-height:1.55;color:var(--ink-2);background:rgba(252,250,244,.6);
+  }
+  .ai-msgs{flex:1;overflow-y:auto;padding:14px 20px 12px;overscroll-behavior:contain}
+  .aim{display:flex;margin:0 0 10px}
+  .aim.user{justify-content:flex-end}
+  .aim .who{font-size:10px;color:var(--ink-3);letter-spacing:.08em;margin:0 2px 4px}
+  .aim .bubble{
+    max-width:84%;padding:10px 12px;border-radius:15px;
+    font-size:13.5px;line-height:1.62;white-space:pre-wrap;word-break:break-word;
+  }
+  .aim.assistant .bubble{background:var(--card);border:1px solid var(--line);border-top-left-radius:5px}
+  .aim.user .bubble{background:var(--accent);color:#FBF6EE;border-top-right-radius:5px}
+  .aim.system .bubble{
+    max-width:100%;background:transparent;border:1px dashed var(--line);color:var(--ink-2);
+    font-size:11.5px;border-radius:12px;
+  }
+  .aim.typing .bubble{color:var(--ink-3)}
+  .typingdot{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--ink-3);margin-right:3px;animation:aiblink 1s infinite}
+  .typingdot:nth-child(2){animation-delay:.15s}.typingdot:nth-child(3){animation-delay:.3s}
+  @keyframes aiblink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+  .ai-chips{display:flex;gap:7px;flex-wrap:wrap;padding:0 20px 9px}
+  .ai-chips button{
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);
+    border-radius:999px;padding:8px 11px;font-size:11.5px;cursor:pointer;font-family:var(--sans);
+  }
+  .ai-inputbar{
+    display:flex;gap:8px;align-items:flex-end;
+    padding:10px 20px calc(env(safe-area-inset-bottom,0px) + 12px);
+    border-top:1px solid var(--line);background:var(--paper);
+  }
+  .ai-inputbar textarea{
+    flex:1;resize:none;max-height:88px;border:1px solid var(--line);border-radius:13px;
+    padding:10px 11px;background:var(--card);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.4;
+  }
+  .ai-inputbar button{
+    flex:none;border:none;border-radius:13px;background:var(--ink);color:var(--paper);
+    padding:11px 14px;font-size:13px;font-weight:600;letter-spacing:.08em;cursor:pointer;font-family:var(--sans);
+  }
+  .ai-inputbar button:disabled{opacity:.35}
+
   /* ---------- trend charts ---------- */
   .chart{
     margin:10px 22px 0;padding:14px 16px 10px;
@@ -388,6 +467,17 @@
     <div class="lastline" id="lastLine"></div>
   </section>
 
+  <section class="ai-intro" id="aiIntro">
+    <div class="ai-k">AI 協 作 練 習 室 · DEMO</div>
+    <div class="ai-t">遇到問題，先學會說清楚</div>
+    <div class="ai-c">這是互動示範。Swe 會引導你描述問題、一起驗證；涉及改程式、刪資料或部署前，一定先問 Lex。</div>
+    <div class="ai-flow">正式版流程：App 留言 → Firebase → Mac relay 叫醒 Swe → 回覆寫回 App（通常約 1 分鐘）</div>
+    <div class="ai-actions">
+      <button class="ai-open" id="aiOpenBtn">開始對話 Demo</button>
+      <button class="ai-play" id="aiPlayBtn">播放完整示範</button>
+    </div>
+  </section>
+
   <div class="rng" id="rngBar">
     <button data-d="14" class="on">14 日</button>
     <button data-d="30">1 月</button>
@@ -485,6 +575,25 @@
   <div class="sheet-foot">
     <button class="del-btn" id="delBtn" style="display:none">刪除此筆</button>
     <button class="save-btn" id="saveBtn">儲 存</button>
+  </div>
+</div>
+
+<div class="ai-chat" id="aiChat" role="dialog" aria-modal="true">
+  <div class="ai-shell">
+    <div class="ai-head">
+      <div>
+        <div class="t">AI 協作練習室</div>
+        <div class="s">Demo 模擬 · 正式版會在留言後約 1 分鐘叫醒 Swe</div>
+      </div>
+      <button class="ai-close" id="aiCloseBtn">關閉</button>
+    </div>
+    <div class="ai-guard">安全邊界：可以討論、回報與提想法；改程式、刪資料、部署上線都需要 Lex 批准。</div>
+    <div class="ai-msgs" id="aiMsgs"></div>
+    <div class="ai-chips" id="aiChips"></div>
+    <div class="ai-inputbar">
+      <textarea id="aiInput" rows="1" placeholder="說說你遇到什麼…"></textarea>
+      <button id="aiSendBtn">送出</button>
+    </div>
   </div>
 </div>
 
@@ -1264,6 +1373,159 @@
     $('cloudCode').value=cloudCode;
     $('cloudHint').innerHTML='同步中・代碼 <b>'+cloudCode+'</b>——每記一筆自動上雲。<a id="cloudStop">停止同步</a>';
     cloudPull();
+  }
+
+  /* ---------- AI 協作練習室 Demo：本機模擬對話，正式版才接 Firebase/relay ---------- */
+  var AI_CHAT_KEY='gutlog.demo.aiChat.v1';
+  var aiMessages=[], aiState={topic:null,step:0}, aiPlaying=false, aiTyping=false;
+  var AI_CHIPS=['儲存按了沒反應','刪除後又跑出來','我想新增提醒功能','我不知道怎麼描述'];
+
+  function aiNow(){ return Date.now(); }
+  function aiLoad(){
+    if(!DEMO){ aiMessages=[]; return; }
+    try{
+      var arr=JSON.parse(localStorage.getItem(AI_CHAT_KEY)||'[]');
+      aiMessages=Array.isArray(arr)?arr:[];
+    }catch(e){ aiMessages=[]; }
+  }
+  function aiSave(){ if(DEMO)localStorage.setItem(AI_CHAT_KEY,JSON.stringify(aiMessages.slice(-80))); }
+  function aiSeed(){
+    if(aiMessages.length)return;
+    aiMessages=[
+      {role:'assistant',ts:aiNow(),text:'我是 Swe。這裡是 Demo，我會先教你把問題說清楚，不會叫你一直試。\n\n你可以直接告訴我：哪裡怪怪的、你原本以為會怎樣、實際看到什麼。'},
+      {role:'system',ts:aiNow(),text:'示範模式：目前的 AI 回覆是本機劇本，不會真的傳給 Swe。'}
+    ];
+    aiSave();
+  }
+  function aiPush(role,text){
+    aiMessages.push({role:role,ts:aiNow(),text:text});
+    aiSave();
+  }
+  function renderAiMsgs(){
+    var html='';
+    aiMessages.forEach(function(m){
+      html+='<div class="aim '+esc(m.role)+'"><div class="bubble">'+esc(m.text)+'</div></div>';
+    });
+    if(aiTyping){
+      html+='<div class="aim assistant typing"><div class="bubble"><span class="typingdot"></span><span class="typingdot"></span><span class="typingdot"></span></div></div>';
+    }
+    var box=$('aiMsgs');
+    box.innerHTML=html;
+    box.scrollTop=box.scrollHeight;
+  }
+  function renderAiChips(){
+    $('aiChips').innerHTML=AI_CHIPS.map(function(x){return '<button type="button">'+esc(x)+'</button>'}).join('');
+    Array.prototype.forEach.call($('aiChips').children,function(btn){
+      btn.addEventListener('click',function(){
+        $('aiInput').value=btn.textContent;
+        sendAiMsg();
+      });
+    });
+  }
+  function openAiChat(){
+    if(!DEMO)return;
+    aiLoad(); aiSeed(); renderAiMsgs(); renderAiChips();
+    $('aiChat').classList.add('show');
+    document.body.style.overflow='hidden';
+  }
+  function closeAiChat(){
+    $('aiChat').classList.remove('show');
+    document.body.style.overflow='';
+  }
+  function aiDelay(ms){ return new Promise(function(r){setTimeout(r,ms)}); }
+
+  function demoReply(text){
+    var t=String(text||'').replace(/\s/g,'');
+    if(/儲存|沒反應|狂按|重複/.test(t)){
+      aiState={topic:'save',step:1};
+      return '我先確認我有沒有理解錯：\n1. 你按「儲存」後，期待它馬上有反應\n2. 實際看起來停住，所以你按了很多次\n3. 後來出現很多相同紀錄\n\n是這樣嗎？';
+    }
+    if(/刪除|刪不掉|跑出來|復活/.test(t)){
+      aiState={topic:'delete',step:1};
+      return '我先確認現象：你是「按刪除完全沒反應」，還是「刪掉後過一下又出現」？這兩種原因不一樣。\n\n如果你不知道，你可以說：按下去後畫面停在哪裡。';
+    }
+    if(/新增|功能|提醒|想法|希望可以/.test(t)){
+      aiState={topic:'feature',step:1};
+      return '好，我們把想法整理成需求。先問三個問題：\n1. 這個功能要解決什麼問題？\n2. 誰會用？什麼時候用？\n3. 如果只能做最簡單版，你覺得長什麼樣？\n\n你先回答第一個就好。';
+    }
+    if(/不知道|不會說|怎麼描述/.test(t)){
+      return '沒關係，用這個四句模板：\n「我在哪個畫面」＋「我按了什麼」＋「我本來以為」＋「結果看到什麼」。\n\n先寫一句就好，我會幫你補問缺的部分。';
+    }
+    if(aiState.step===1){
+      aiState.step=2;
+      if(aiState.topic==='feature'){
+        return '很好，這樣就從「我想要一個功能」變成「我要解決一個問題」。\n\n再問一個關鍵問題：如果沒有這個功能，你現在都怎麼處理？這能幫我判斷它是不是真的需要。';
+      }
+      return '好，問題輪廓已經很清楚。下一步做一個小實驗：只按一次，然後觀察按鈕有沒有立刻變成「儲存中…」。\n\n你看到什麼？';
+    }
+    if(aiState.step===2){
+      var topic=aiState.topic;
+      aiState={topic:null,step:0};
+      if(topic==='feature'){
+        return '很好，這就是一份合格的需求草稿：有問題、有使用者、有場景，也有替代做法。\n\n接下來我會把它整理給 Lex 判斷要不要做；涉及改程式前，我不會自己直接動手。';
+      }
+      return '很好，這就是有效驗證：一次只改一個動作，然後觀察結果。\n\n如果最後需要改程式、刪資料或部署，我會整理成簡短需求給 Lex 批准後才動工。';
+    }
+    return '我有聽到，但還缺一點線索。請用這個順序補一句：\n1. 你在哪個畫面\n2. 你按了什麼\n3. 你以為會發生什麼\n4. 實際看到什麼\n\n你補完，我就能幫你判斷下一步。';
+  }
+
+  function sendAiMsg(){
+    if(aiPlaying)return;
+    var input=$('aiInput'), text=input.value.trim();
+    if(!text)return;
+    input.value=''; input.style.height='';
+    aiPush('user',text); renderAiMsgs();
+    aiTyping=true; renderAiMsgs();
+    setTimeout(function(){
+      var reply=demoReply(text);
+      aiTyping=false;
+      aiPush('assistant',reply); renderAiMsgs();
+    },650+Math.random()*450);
+  }
+
+  function playAiDemo(){
+    if(!DEMO||aiPlaying)return;
+    openAiChat();
+    aiPlaying=true;
+    aiMessages=[]; aiSave(); renderAiMsgs();
+    $('aiInput').disabled=true; $('aiSendBtn').disabled=true;
+    var script=[
+      ['system','以下播放一段完整示範：孩子回報「儲存沒有反應」時，AI 如何引導他把問題說清楚。',350],
+      ['user','我按儲存都沒有反應，所以我一直按。',800],
+      ['assistant','我先確認我有沒有理解錯：\n1. 你按「儲存」後，期待它馬上有反應\n2. 實際看起來停住，所以你按了很多次\n3. 後來出現很多相同紀錄\n\n是這樣嗎？',1300],
+      ['user','對，後來跑出一堆一樣的。',950],
+      ['assistant','好，問題輪廓已經很清楚。下一步做一個小實驗：只按一次，然後觀察按鈕有沒有立刻變成「儲存中…」。\n\n你看到什麼？',1400],
+      ['user','有，現在會變成儲存中，然後畫面關掉。',1000],
+      ['assistant','很好，這就是有效驗證：一次只改一個動作，然後觀察結果。\n\n如果最後需要改程式、刪資料或部署，我會整理成簡短需求給 Lex 批准後才動工。',1500],
+      ['system','邊界示範：孩子可以討論與驗證；修改程式、刪除資料、部署上線，都需要監護人批准。',1000],
+      ['assistant','示範結束。你現在也可以自己在下面輸入問題，我會用同樣方式引導。',900]
+    ];
+    var chain=Promise.resolve();
+    script.forEach(function(item){
+      chain=chain.then(function(){
+        return aiDelay(item[2]).then(function(){
+          aiPush(item[0],item[1]); renderAiMsgs();
+        });
+      });
+    });
+    chain.then(function(){
+      aiPlaying=false;
+      $('aiInput').disabled=false; $('aiSendBtn').disabled=false;
+    });
+  }
+
+  if(DEMO){
+    $('aiIntro').style.display='block';
+    $('aiOpenBtn').addEventListener('click',openAiChat);
+    $('aiPlayBtn').addEventListener('click',playAiDemo);
+    $('aiCloseBtn').addEventListener('click',closeAiChat);
+    $('aiSendBtn').addEventListener('click',sendAiMsg);
+    $('aiInput').addEventListener('keydown',function(e){
+      if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendAiMsg(); }
+    });
+    $('aiInput').addEventListener('input',function(){
+      this.style.height='auto'; this.style.height=Math.min(this.scrollHeight,88)+'px';
+    });
   }
 
   /* ---------- 一鍵安裝引導 ---------- */
