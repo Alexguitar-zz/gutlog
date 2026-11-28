@@ -80,6 +80,11 @@
   }
   .ai-intro .ai-open{flex:1.2;background:var(--paper);color:var(--ink)}
   .ai-intro .ai-play{flex:1;background:transparent;color:var(--paper);border:1px solid rgba(244,239,228,.45)}
+  .ai-intro.compact{padding:13px 16px 12px}
+  .ai-intro.compact .ai-t{font-size:18px;margin-bottom:4px}
+  .ai-intro.compact .ai-c{font-size:12px}
+  .ai-intro.compact .ai-flow{display:none}
+  .ai-intro.compact .ai-actions{margin-top:10px}
 
   .ai-chat{
     position:fixed;inset:0;z-index:50;display:none;
@@ -468,10 +473,10 @@
   </section>
 
   <section class="ai-intro" id="aiIntro">
-    <div class="ai-k">AI 協 作 練 習 室 · DEMO</div>
-    <div class="ai-t">遇到問題，先學會說清楚</div>
-    <div class="ai-c">這是互動示範。Swe 會引導你描述問題、一起驗證；涉及改程式、刪資料或部署前，一定先問 Lex。</div>
-    <div class="ai-flow">正式版流程：App 留言 → Firebase → Mac relay 叫醒 Swe → 回覆寫回 App（通常約 1 分鐘）</div>
+    <div class="ai-k" id="aiKicker">AI 協 作 練 習 室 · DEMO</div>
+    <div class="ai-t" id="aiTitle">遇到問題，先學會說清楚</div>
+    <div class="ai-c" id="aiCopy">這是互動示範。Swe 會引導你描述問題、一起驗證；程式修改會由 Swe 評估後處理，刪除既有資料仍會再確認。</div>
+    <div class="ai-flow" id="aiFlow">正式版流程：App 留言 → Firebase → Mac relay 叫醒 Swe → 回覆寫回 App（通常約 1 分鐘）</div>
     <div class="ai-actions">
       <button class="ai-open" id="aiOpenBtn">開始對話 Demo</button>
       <button class="ai-play" id="aiPlayBtn">播放完整示範</button>
@@ -523,6 +528,10 @@
     <div class="cb-row">
       <button id="cloudSyncBtn">同步我的紀錄</button>
       <button class="ghost" id="cloudWatchBtn">檢視雲端紀錄</button>
+    </div>
+    <div class="cb-row" style="margin-top:8px">
+      <input id="pairCode" placeholder="Swe 連線碼（可貼完整連結）" autocapitalize="off" autocomplete="off" spellcheck="false" style="flex:1.6;width:auto;min-width:0;margin-bottom:0">
+      <button class="ghost" id="pairBtn" style="flex:.8">連接 Swe</button>
     </div>
     <div class="cb-h" id="cloudHint">記錄者按左鈕：每記一筆自動上雲。家人按右鈕：即時檢視對方的雲端紀錄（唯讀）。</div>
   </div>
@@ -583,11 +592,11 @@
     <div class="ai-head">
       <div>
         <div class="t">AI 協作練習室</div>
-        <div class="s">Demo 模擬 · 正式版會在留言後約 1 分鐘叫醒 Swe</div>
+        <div class="s" id="aiSub">Demo 模擬 · 正式版會在留言後約 1 分鐘叫醒 Swe</div>
       </div>
       <button class="ai-close" id="aiCloseBtn">關閉</button>
     </div>
-    <div class="ai-guard">安全邊界：可以討論、回報與提想法；改程式、刪資料、部署上線都需要 Lex 批准。</div>
+    <div class="ai-guard" id="aiGuard">安全邊界：可以討論、回報與提想法；程式修改由 Swe 評估後處理，刪除既有資料會再確認。</div>
     <div class="ai-msgs" id="aiMsgs"></div>
     <div class="ai-chips" id="aiChips"></div>
     <div class="ai-inputbar">
@@ -690,6 +699,7 @@
       }
       rows.forEach(function(r){
         if(!r)return;
+        if(r.kind==='chat'||r.kind==='pair')return;
         if(r.deleted&&r.target){ removeLocal(r.target); return; }
         if(dead[String(r.id)]){ removeLocal(r.id); return; }
         if(typeof r.ts!=='number')return;
@@ -708,11 +718,12 @@
       var rows=[]; q.forEach(function(d){rows.push(d.data())});
       var dead={}; rows.forEach(function(r){ if(r&&r.deleted&&r.target)dead[String(r.target)]=1; });
       var arr=[]; rows.forEach(function(r){
-        if(r&&typeof r.ts==='number'&&!r.deleted&&!dead[String(r.id)])arr.push(r);
+        if(r&&r.kind!=='chat'&&r.kind!=='pair'&&typeof r.ts==='number'&&!r.deleted&&!dead[String(r.id)])arr.push(r);
       });
       viewData=arr; entries=arr;
       $('viewText').textContent='雲端檢視・即時更新（'+arr.length+' 筆・唯讀）';
       $('viewBar').classList.add('show');
+      $('aiIntro').style.display='none';
       $('fabWrap').style.display='none';
       render(); window.scrollTo(0,0);
       toast('雲端資料已更新');
@@ -1312,6 +1323,7 @@
     cloudUnwatch();
     viewData=null; entries=myEntries;
     $('viewBar').classList.remove('show');
+    setupAiEntry();
     $('fabWrap').style.display='';
     render();
   });
@@ -1353,6 +1365,8 @@
     if(!famOK(c)){toast('代碼格式：小寫英數或 -，至少 6 碼');return;}
     if(!fbReady()){toast('雲端套件未載入，檢查網路後重試');return;}
     cloudCode=c; localStorage.setItem(FAM_KEY,c);
+    setupAiEntry();
+    setTimeout(tryPair,0);
     cloudPull().then(function(){ cloudPush(); });
     $('cloudHint').innerHTML='同步中・代碼 <b>'+c+'</b>——每記一筆自動上雲。<a id="cloudStop">停止同步</a>';
     toast('雲端同步已開啟');
@@ -1366,6 +1380,7 @@
   $('cloudHint').addEventListener('click',function(e){
     if(e.target.id==='cloudStop'){
       cloudCode=''; localStorage.removeItem(FAM_KEY);
+      setupAiEntry();
       $('cloudHint').textContent='已停止同步（雲端資料保留，本機紀錄不受影響）。';
     }
   });
@@ -1375,10 +1390,13 @@
     cloudPull();
   }
 
-  /* ---------- AI 協作練習室 Demo：本機模擬對話，正式版才接 Firebase/relay ---------- */
+  /* ---------- AI 協作練習室：demo 本機劇本；正式版走 Firebase chat + Mac relay ---------- */
   var AI_CHAT_KEY='gutlog.demo.aiChat.v1';
-  var aiMessages=[], aiState={topic:null,step:0}, aiPlaying=false, aiTyping=false;
+  var AI_APP_VERSION='v17';
   var AI_CHIPS=['儲存按了沒反應','刪除後又跑出來','我想新增提醒功能','我不知道怎麼描述'];
+  var PAIR_KEY='gutlog.pair';
+  var aiMessages=[], aiState={topic:null,step:0}, aiPlaying=false, aiTyping=false;
+  var _chatUnsub=null;
 
   function aiNow(){ return Date.now(); }
   function aiLoad(){
@@ -1401,11 +1419,15 @@
     aiMessages.push({role:role,ts:aiNow(),text:text});
     aiSave();
   }
+  function aiNormRole(r){ return r==='user'?'user':(r==='assistant'?'assistant':'system'); }
   function renderAiMsgs(){
     var html='';
     aiMessages.forEach(function(m){
-      html+='<div class="aim '+esc(m.role)+'"><div class="bubble">'+esc(m.text)+'</div></div>';
+      html+='<div class="aim '+esc(aiNormRole(m.role))+'"><div class="bubble">'+esc(m.text)+'</div></div>';
     });
+    if(!DEMO&&!aiMessages.length){
+      html='<div class="aim system"><div class="bubble">還沒有對話。直接在下面留言，Swe 收到後會在這裡回覆。</div></div>';
+    }
     if(aiTyping){
       html+='<div class="aim assistant typing"><div class="bubble"><span class="typingdot"></span><span class="typingdot"></span><span class="typingdot"></span></div></div>';
     }
@@ -1422,15 +1444,48 @@
       });
     });
   }
+
+  function chatReady(){
+    return !DEMO && !viewData && !!cloudCode && famOK(cloudCode) && !!fbReady();
+  }
+  function chatCol(){ return famCol(cloudCode); }
+  function startAiCloud(){
+    if(!chatReady())return false;
+    if(_chatUnsub)return true;
+    try{
+      _chatUnsub=chatCol().where('kind','==','chat').onSnapshot(function(q){
+        var arr=[];
+        q.forEach(function(d){
+          var r=d.data();
+          if(!r||r.kind!=='chat'||typeof r.cts!=='number'||!r.text)return;
+          arr.push({id:r.id||d.id,role:aiNormRole(r.role),text:String(r.text),ts:r.cts});
+        });
+        arr.sort(function(a,b){return a.ts-b.ts});
+        aiMessages=arr.slice(-120);
+        renderAiMsgs();
+      },function(){ toast('AI 對話連線失敗，檢查網路後重開'); });
+      return true;
+    }catch(e){ return false; }
+  }
+  function stopAiCloud(){
+    if(_chatUnsub){ _chatUnsub(); _chatUnsub=null; }
+  }
+
   function openAiChat(){
-    if(!DEMO)return;
-    aiLoad(); aiSeed(); renderAiMsgs(); renderAiChips();
+    if(DEMO){
+      aiLoad(); aiSeed();
+    }else{
+      if(!chatReady()){ toast('請先開啟雲端同步，Swe 才收得到留言'); return; }
+      aiMessages=[]; startAiCloud();
+    }
+    renderAiMsgs(); renderAiChips();
     $('aiChat').classList.add('show');
     document.body.style.overflow='hidden';
   }
   function closeAiChat(){
     $('aiChat').classList.remove('show');
     document.body.style.overflow='';
+    stopAiCloud();
   }
   function aiDelay(ms){ return new Promise(function(r){setTimeout(r,ms)}); }
 
@@ -1462,15 +1517,39 @@
       var topic=aiState.topic;
       aiState={topic:null,step:0};
       if(topic==='feature'){
-        return '很好，這就是一份合格的需求草稿：有問題、有使用者、有場景，也有替代做法。\n\n接下來我會把它整理給 Lex 判斷要不要做；涉及改程式前，我不會自己直接動手。';
+        return '很好，這就是一份合格的需求草稿：有問題、有使用者、有場景，也有替代做法。\n\n接下來我會評估要不要做、怎麼做；如果真的要改 App，我會把修改重點用你看得懂的方式告訴你。';
       }
-      return '很好，這就是有效驗證：一次只改一個動作，然後觀察結果。\n\n如果最後需要改程式、刪資料或部署，我會整理成簡短需求給 Lex 批准後才動工。';
+      return '很好，這就是有效驗證：一次只改一個動作，然後觀察結果。\n\n如果需要改程式，我會評估後直接處理；如果要刪除既有資料，我會再跟 Lex 確認。';
     }
     return '我有聽到，但還缺一點線索。請用這個順序補一句：\n1. 你在哪個畫面\n2. 你按了什麼\n3. 你以為會發生什麼\n4. 實際看到什麼\n\n你補完，我就能幫你判斷下一步。';
   }
 
+  function sendAiCloudMsg(){
+    if(!chatReady()){ toast('請先開啟雲端同步，Swe 才收得到留言'); return; }
+    var input=$('aiInput'), btn=$('aiSendBtn'), text=input.value.trim();
+    if(!text)return;
+    if(text.length>1200)text=text.slice(0,1200);
+    var now=Date.now();
+    var id='chat_'+now.toString(36)+'_'+Math.floor(Math.random()*1296).toString(36);
+    var doc={
+      id:id,kind:'chat',role:'user',text:text,cts:now,
+      appVersion:AI_APP_VERSION,entriesCount:entries.length,
+      ua:String(navigator.userAgent||'').slice(0,180)
+    };
+    input.value=''; input.style.height='';
+    btn.disabled=true; btn.textContent='傳送中';
+    chatCol().doc(id).set(doc).then(function(){
+      btn.disabled=false; btn.textContent='送出';
+    },function(){
+      input.value=text;
+      btn.disabled=false; btn.textContent='送出';
+      toast('傳送失敗，檢查網路後再試');
+    });
+  }
+
   function sendAiMsg(){
     if(aiPlaying)return;
+    if(!DEMO){ sendAiCloudMsg(); return; }
     var input=$('aiInput'), text=input.value.trim();
     if(!text)return;
     input.value=''; input.style.height='';
@@ -1496,8 +1575,8 @@
       ['user','對，後來跑出一堆一樣的。',950],
       ['assistant','好，問題輪廓已經很清楚。下一步做一個小實驗：只按一次，然後觀察按鈕有沒有立刻變成「儲存中…」。\n\n你看到什麼？',1400],
       ['user','有，現在會變成儲存中，然後畫面關掉。',1000],
-      ['assistant','很好，這就是有效驗證：一次只改一個動作，然後觀察結果。\n\n如果最後需要改程式、刪資料或部署，我會整理成簡短需求給 Lex 批准後才動工。',1500],
-      ['system','邊界示範：孩子可以討論與驗證；修改程式、刪除資料、部署上線，都需要監護人批准。',1000],
+      ['assistant','很好，這就是有效驗證：一次只改一個動作，然後觀察結果。\n\n如果需要改程式，我會評估後直接處理；如果要刪除既有資料，我會再跟 Lex 確認。',1500],
+      ['system','邊界示範：孩子可以討論與驗證；程式修改由 Swe 評估後處理，刪除既有資料會再確認。',1000],
       ['assistant','示範結束。你現在也可以自己在下面輸入問題，我會用同樣方式引導。',900]
     ];
     var chain=Promise.resolve();
@@ -1514,19 +1593,84 @@
     });
   }
 
-  if(DEMO){
-    $('aiIntro').style.display='block';
-    $('aiOpenBtn').addEventListener('click',openAiChat);
-    $('aiPlayBtn').addEventListener('click',playAiDemo);
-    $('aiCloseBtn').addEventListener('click',closeAiChat);
-    $('aiSendBtn').addEventListener('click',sendAiMsg);
-    $('aiInput').addEventListener('keydown',function(e){
-      if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendAiMsg(); }
-    });
-    $('aiInput').addEventListener('input',function(){
-      this.style.height='auto'; this.style.height=Math.min(this.scrollHeight,88)+'px';
-    });
+  function pairFromUrl(){
+    var m=location.search.match(/[?&]pair=([a-z0-9][a-z0-9-]{9,39})/);
+    return m?m[1]:'';
   }
+  function normalizePairInput(v){
+    var m=String(v||'').toLowerCase().match(/pair-[a-z0-9-]{6,35}/);
+    return m?m[0]:'';
+  }
+  function manualPair(){
+    var pc=normalizePairInput($('pairCode').value);
+    if(!pc){ toast('請貼上 Swe 連線碼或完整連結'); return; }
+    localStorage.setItem(PAIR_KEY,pc);
+    $('pairCode').value='';
+    tryPair();
+    if(cloudCode)toast('正在連接 Swe…');
+    else toast('已記住連線碼，請先同步家庭代碼');
+  }
+  function tryPair(){
+    if(DEMO)return;
+    var pc=localStorage.getItem(PAIR_KEY)||'';
+    if(!pc||!cloudCode||!fbReady()||!famOK(pc)||!famOK(cloudCode))return;
+    famCol(pc).doc('bootstrap').set({
+      kind:'pair',family:cloudCode,cts:Date.now(),app:'gutlog-ai',appVersion:AI_APP_VERSION
+    }).then(function(){
+      localStorage.removeItem(PAIR_KEY);
+      if(window.history&&history.replaceState)history.replaceState(null,'',location.pathname);
+      toast('Swe 對話連線完成');
+    },function(){ /* 留著下次重試 */ });
+  }
+  (function capturePair(){
+    var pc=pairFromUrl();
+    if(pc)localStorage.setItem(PAIR_KEY,pc);
+  })();
+
+  function setupAiEntry(){
+    if(DEMO){
+      $('aiKicker').textContent='AI 協 作 練 習 室 · DEMO';
+      $('aiTitle').textContent='遇到問題，先學會說清楚';
+      $('aiCopy').textContent='這是互動示範。Swe 會引導你描述問題、一起驗證；程式修改會由 Swe 評估後處理，刪除既有資料仍會再確認。';
+      $('aiFlow').textContent='正式版流程：App 留言 → Firebase → Mac relay 叫醒 Swe → 回覆寫回 App（通常約 1 分鐘）';
+      $('aiOpenBtn').textContent='開始對話 Demo';
+      $('aiPlayBtn').style.display='';
+      $('aiSub').textContent='Demo 模擬 · 正式版會在留言後約 1 分鐘叫醒 Swe';
+      $('aiGuard').textContent='安全邊界：可以討論、回報與提想法；程式修改由 Swe 評估後處理，刪除既有資料會再確認。';
+    }else{
+      $('aiIntro').classList.add('compact');
+      $('aiKicker').textContent='AI 協 作 練 習 室';
+      $('aiTitle').textContent='有問題或想法，直接跟 Swe 說';
+      var pendingPair=!!localStorage.getItem(PAIR_KEY);
+      if(!cloudCode&&pendingPair){
+        $('aiCopy').textContent='這個連線需要在平常使用 App 的瀏覽器或桌面 App 裡完成。請滑到下方「雲端同步」，輸入原本的家庭代碼並按同步；完成後會自動連接 Swe。';
+      }else{
+        $('aiCopy').textContent=cloudCode?'留言後 Swe 會在這裡回覆；如果需要改 App，Swe 會評估後直接處理。':'先在底部開啟雲端同步，之後就能直接留言給 Swe。';
+      }
+      $('aiOpenBtn').textContent='開始對話';
+      $('aiPlayBtn').style.display='none';
+      $('aiSub').textContent='連線版 · 留言後通常約 1 分鐘回覆';
+      $('aiGuard').textContent='安全邊界：可以討論、回報與提想法；程式修改由 Swe 評估後處理，刪除既有資料會再確認。';
+    }
+    $('aiIntro').style.display='block';
+  }
+
+  setupAiEntry();
+  if(!DEMO&&localStorage.getItem(PAIR_KEY)&&!cloudCode){
+    $('cloudBox').classList.add('show');
+  }
+  tryPair();
+  $('pairBtn').addEventListener('click',manualPair);
+  $('aiOpenBtn').addEventListener('click',openAiChat);
+  $('aiPlayBtn').addEventListener('click',playAiDemo);
+  $('aiCloseBtn').addEventListener('click',closeAiChat);
+  $('aiSendBtn').addEventListener('click',sendAiMsg);
+  $('aiInput').addEventListener('keydown',function(e){
+    if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendAiMsg(); }
+  });
+  $('aiInput').addEventListener('input',function(){
+    this.style.height='auto'; this.style.height=Math.min(this.scrollHeight,88)+'px';
+  });
 
   /* ---------- 一鍵安裝引導 ---------- */
   var IB_KEY='gutlog.ib.dismissed';
