@@ -482,7 +482,7 @@
 
   /* ---------- Firebase 雲端同步 ----------
      架構：families/{家庭代碼}/entries/{entryId}
-     記錄端：只 upsert 異動筆（初次同步才全量分批）、刪除時同步刪除、啟動時 pull 合併
+     記錄端：只 upsert 異動筆（初次同步才全量分批）、刪除時同步刪除並留墓碑、啟動時 pull 合併
      家人端：onSnapshot 即時訂閱 → 餵進唯讀檢視模式
      安全規則靠代碼當密鑰（代碼不明=整格資料夾讀不到），無需登入 */
   var FIREBASE_CONFIG = {
@@ -520,14 +520,19 @@
       });
     },Promise.resolve(0));
   }
-  function cloudDeleteMany(ids){
+  function cloudDeleteMany(ids){ /* 刪除同時留墓碑，其他裝置 pull 時才會同步移除；每 200 筆一批（刪除+墓碑=400 寫入） */
     var db=fbReady(); if(!db||!cloudCode||!ids||!ids.length)return Promise.resolve(0);
-    var col=famCol(cloudCode), chunks=[];
-    for(var i=0;i<ids.length;i+=400)chunks.push(ids.slice(i,i+400));
+    var col=famCol(cloudCode), seen={}, uniq=[];
+    ids.forEach(function(id){ var k=String(id); if(!seen[k]){seen[k]=1;uniq.push(k);} });
+    var chunks=[];
+    for(var i=0;i<uniq.length;i+=200)chunks.push(uniq.slice(i,i+200));
     return chunks.reduce(function(p,chunk){
       return p.then(function(n){
-        var b=db.batch();
-        chunk.forEach(function(id){ b.delete(col.doc(String(id))); });
+        var b=db.batch(), now=Date.now();
+        chunk.forEach(function(id){
+          b.delete(col.doc(id));
+          b.set(col.doc('tombstone_'+id),{id:'tombstone_'+id,target:id,deleted:true,deletedAt:now});
+        });
         return b.commit().then(function(){return n+chunk.length},function(){return n});
       });
     },Promise.resolve(0));
@@ -535,12 +540,21 @@
   function cloudDel(id){
     cloudDeleteMany([id]);
   }
-  function cloudPull(){ /* 啟動時把雲端併回本機：同 id 以雲端為準 */
+  function cloudPull(){ /* 啟動時把雲端併回本機：同 id 以雲端為準；墓碑同步移除本機副本 */
     var db=fbReady(); if(!db||!cloudCode)return Promise.resolve(0);
     return famCol(cloudCode).get().then(function(q){
-      var n=0;
-      q.forEach(function(d){
-        var r=d.data(); if(!r||typeof r.ts!=='number')return;
+      var rows=[]; q.forEach(function(d){rows.push(d.data())});
+      var dead={}, n=0;
+      rows.forEach(function(r){ if(r&&r.deleted&&r.target)dead[String(r.target)]=1; });
+      function removeLocal(id){
+        var j=entries.findIndex(function(x){return String(x.id)===String(id)});
+        if(j>-1){ entries.splice(j,1); n++; }
+      }
+      rows.forEach(function(r){
+        if(!r)return;
+        if(r.deleted&&r.target){ removeLocal(r.target); return; }
+        if(dead[String(r.id)]){ removeLocal(r.id); return; }
+        if(typeof r.ts!=='number')return;
         var i=entries.findIndex(function(x){return String(x.id)===String(r.id)});
         if(i>-1)entries[i]=r; else entries.push(r);
         n++;
@@ -553,7 +567,11 @@
     var db=fbReady(); if(!db)return;
     cloudUnwatch();
     _unsub=famCol(c).onSnapshot(function(q){
-      var arr=[]; q.forEach(function(d){var r=d.data();if(r&&typeof r.ts==='number')arr.push(r);});
+      var rows=[]; q.forEach(function(d){rows.push(d.data())});
+      var dead={}; rows.forEach(function(r){ if(r&&r.deleted&&r.target)dead[String(r.target)]=1; });
+      var arr=[]; rows.forEach(function(r){
+        if(r&&typeof r.ts==='number'&&!r.deleted&&!dead[String(r.id)])arr.push(r);
+      });
       viewData=arr; entries=arr;
       $('viewText').textContent='雲端檢視・即時更新（'+arr.length+' 筆・唯讀）';
       $('viewBar').classList.add('show');
@@ -1063,12 +1081,17 @@
 
   $('delBtn').addEventListener('click',function(){
     if(editingId==null)return;
-    if(!confirm('確定刪除這筆紀錄？'))return;
-    var delId=editingId;
-    entries=entries.filter(function(x){return String(x.id)!==String(delId)});
+    var victim=entries.filter(function(x){return String(x.id)===String(editingId)})[0];
+    if(!victim)return;
+    var group=entries.filter(function(x){return sameRecord(x,victim)});
+    var ask=group.length>1?'這筆有 '+group.length+' 份重複副本，會一起刪除。確定？':'確定刪除這筆紀錄？';
+    if(!confirm(ask))return;
+    var delIds={};
+    group.forEach(function(e){ delIds[String(e.id)]=1; });
+    entries=entries.filter(function(x){return !delIds[String(x.id)]});
     myEntries=entries;
-    save(); closeSheet(); render(); toast('已刪除');
-    setTimeout(function(){ cloudDel(delId); },0);
+    save(); closeSheet(); render(); toast(group.length>1?'已一起刪除 '+group.length+' 份重複':'已刪除');
+    setTimeout(function(){ cloudDeleteMany(Object.keys(delIds)); },0);
   });
 
   var toastTimer=null;
