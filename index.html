@@ -359,6 +359,11 @@
     <a id="viewBack">返回我的紀錄</a>
   </div>
 
+  <div class="viewbar" id="dupBar">
+    <span id="dupText"></span>
+    <a id="dupCleanBtn">清理</a>
+  </div>
+
   <section class="hero">
     <div class="cap">今 日 大 便</div>
     <div class="count"><span id="todayCount">0</span><small>次</small></div>
@@ -414,7 +419,7 @@
     <div class="cb-h" id="cloudHint">記錄者按左鈕：每記一筆自動上雲。家人按右鈕：即時檢視對方的雲端紀錄（唯讀）。</div>
   </div>
 
-  <div class="export-line"><a id="exportLink">匯出全部紀錄（JSON）</a>　·　<a id="importLink">檢視收到的紀錄檔</a>　·　<a id="cloudLink">雲端同步</a>　·　<a id="shareLink">分享這個 App</a></div>
+  <div class="export-line"><a id="exportLink">匯出全部紀錄（JSON）</a>　·　<a id="importLink">檢視收到的紀錄檔</a>　·　<a id="cleanDupLink">清理重複</a>　·　<a id="cloudLink">雲端同步</a>　·　<a id="shareLink">分享這個 App</a></div>
   <input type="file" id="importFile" accept=".json,application/json" style="display:none">
 
   <div class="fab-wrap" id="fabWrap">
@@ -477,7 +482,7 @@
 
   /* ---------- Firebase 雲端同步 ----------
      架構：families/{家庭代碼}/entries/{entryId}
-     記錄端：save() 時批次 upsert、刪除時同步刪除、啟動時 pull 合併
+     記錄端：只 upsert 異動筆（初次同步才全量分批）、刪除時同步刪除、啟動時 pull 合併
      家人端：onSnapshot 即時訂閱 → 餵進唯讀檢視模式
      安全規則靠代碼當密鑰（代碼不明=整格資料夾讀不到），無需登入 */
   var FIREBASE_CONFIG = {
@@ -497,15 +502,38 @@
   }
   function famOK(c){ return /^[a-z0-9][a-z0-9-]{5,39}$/.test(c); }
   function famCol(c){ return fbReady().collection('families').doc(c).collection('entries'); }
-  function cloudPush(){ /* 本機全部 upsert 上雲（文件少，批次寫很省） */
-    var db=fbReady(); if(!db||!cloudCode)return;
-    var b=db.batch(), col=famCol(cloudCode);
-    entries.forEach(function(e){ b.set(col.doc(String(e.id)), e); });
-    b.commit().catch(function(){});
+  function cloudPush(ids){ /* 平常只推異動 id；初次同步才全量，每批 400 筆避開 Firestore 500 寫入上限 */
+    var db=fbReady(); if(!db||!cloudCode)return Promise.resolve(0);
+    var col=famCol(cloudCode), want=null;
+    if(ids){ want={}; ids.forEach(function(id){ want[String(id)]=1; }); }
+    var list=splitDuplicates(entries).keep.filter(function(e){
+      return e&&e.id!=null&&(!want||want[String(e.id)]);
+    });
+    if(!list.length)return Promise.resolve(0);
+    var chunks=[];
+    for(var i=0;i<list.length;i+=400)chunks.push(list.slice(i,i+400));
+    return chunks.reduce(function(p,chunk){
+      return p.then(function(n){
+        var b=db.batch();
+        chunk.forEach(function(e){ b.set(col.doc(String(e.id)), e); });
+        return b.commit().then(function(){return n+chunk.length},function(){return n});
+      });
+    },Promise.resolve(0));
+  }
+  function cloudDeleteMany(ids){
+    var db=fbReady(); if(!db||!cloudCode||!ids||!ids.length)return Promise.resolve(0);
+    var col=famCol(cloudCode), chunks=[];
+    for(var i=0;i<ids.length;i+=400)chunks.push(ids.slice(i,i+400));
+    return chunks.reduce(function(p,chunk){
+      return p.then(function(n){
+        var b=db.batch();
+        chunk.forEach(function(id){ b.delete(col.doc(String(id))); });
+        return b.commit().then(function(){return n+chunk.length},function(){return n});
+      });
+    },Promise.resolve(0));
   }
   function cloudDel(id){
-    var db=fbReady(); if(!db||!cloudCode)return;
-    famCol(cloudCode).doc(String(id)).delete().catch(function(){});
+    cloudDeleteMany([id]);
   }
   function cloudPull(){ /* 啟動時把雲端併回本機：同 id 以雲端為準 */
     var db=fbReady(); if(!db||!cloudCode)return Promise.resolve(0);
@@ -573,7 +601,24 @@
       return Array.isArray(arr) ? arr : [];
     }catch(e){ return []; }
   }
-  function save(){ if(viewData) return; localStorage.setItem(LS_KEY, JSON.stringify(entries)); cloudPush(); }
+  function save(){ if(viewData) return; localStorage.setItem(LS_KEY, JSON.stringify(entries)); }
+
+  /* ---------- 完全重複判定：同時間分鐘、型態、顏色、感受、備註視為同一筆 ---------- */
+  function normRec(v){ return v==null?'':String(v); }
+  function recKey(e){
+    return [Math.floor(e.ts/60000), e.bristol||'', normRec(e.color), normRec(e.feel), normRec(e.note)].join('|');
+  }
+  function sameRecord(a,b){ return recKey(a)===recKey(b); }
+  function splitDuplicates(arr){
+    var seenId={}, seenRec={}, keep=[], dups=[];
+    arr.forEach(function(e){
+      if(!e||typeof e.ts!=='number')return;
+      var ik='id|'+String(e.id), rk='rec|'+recKey(e);
+      if(seenId[ik]||seenRec[rk]){ dups.push(e); return; }
+      seenId[ik]=1; seenRec[rk]=1; keep.push(e);
+    });
+    return {keep:keep, dups:dups};
+  }
 
   /* ---------- 示範模式：7 天假資料，寫進獨立儲存區，不碰真實紀錄 ---------- */
   function seedDemo(){
@@ -729,7 +774,8 @@
     $('todayLabel').textContent = (now.getMonth()+1)+'月'+now.getDate()+'日 · 週'+WD[now.getDay()];
 
     var todayK = dayOf(now.getTime());
-    var sorted = entries.slice().sort(function(a,b){return b.ts-a.ts});
+    var shown = splitDuplicates(entries).keep;
+    var sorted = shown.slice().sort(function(a,b){return b.ts-a.ts});
     var todayEntries = sorted.filter(function(e){return dayOf(e.ts)===todayK});
     $('todayCount').textContent = todayEntries.length;
 
@@ -744,7 +790,7 @@
 
     /* per-day maps（歷史列表逐日計數＋趨勢圖彙整共用） */
     var counts={}, byDayType={};
-    entries.forEach(function(e){
+    shown.forEach(function(e){
       var k=dayOf(e.ts);
       counts[k]=(counts[k]||0)+1;
       if(e.bristol){ var m=byDayType[k]=byDayType[k]||{}; m[e.bristol]=(m[e.bristol]||0)+1; }
@@ -789,7 +835,7 @@
     $('typeChart').innerHTML=typeChartSVG(cols,byType,todayK);
     /* 各型累計圓餅＋佔比圖例（老闆指定圓餅圖顯示型態統計） */
     var tTot=[0,0,0,0,0,0,0], tMiss=0, tTyped=0;
-    entries.forEach(function(e){
+    shown.forEach(function(e){
       if(e.ts<cutW)return;
       if(e.bristol){tTot[e.bristol-1]++;tTyped++;}else tMiss++;
     });
@@ -817,7 +863,7 @@
     /* stats card: 近 30 日 */
     var cut=todayK-29*86400000;
     var b30=0,clsC=0,clsN=0,clsD=0,lastBigTs=0;
-    entries.forEach(function(e){
+    shown.forEach(function(e){
       if(e.ts>lastBigTs)lastBigTs=e.ts;
       if(e.ts<cut)return;
       b30++;
@@ -870,6 +916,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.entry[data-id]'),function(el){
       el.addEventListener('click',function(){ openSheet(el.getAttribute('data-id')); });
     });
+    refreshDupLink();
   }
 
   function describe(e){
@@ -970,32 +1017,58 @@
   $('cancelBtn').addEventListener('click',closeSheet);
   scrim.addEventListener('click',closeSheet);
 
+  var saving=false;
   $('saveBtn').addEventListener('click',function(){
-    var dv=$('inDate').value, tv=$('inTime').value;
-    if(dv&&tv){
-      var t=new Date(dv+'T'+tv+':00').getTime();
-      if(!isNaN(t)) draft.ts=t;
-    }
-    draft.note=$('inNote').value.trim();
-    var msg;
-    if(editingId!=null){
-      var i=entries.findIndex(function(x){return String(x.id)===String(editingId)});
-      if(i>-1){ draft.id=entries[i].id; entries[i]=draft; }
-      msg='已更新';
-    }else{
-      draft.id=Date.now()+''+Math.floor(Math.random()*1000);
-      entries.push(draft);
-      msg='已記下 '+fmtTime(draft.ts);
-    }
-    save(); closeSheet(); render(); toast(msg);
+    if(saving)return;
+    saving=true;
+    var btn=this;
+    btn.disabled=true;
+    btn.textContent='儲存中…';
+    setTimeout(function(){
+      try{
+        if(!draft)return;
+        var dv=$('inDate').value, tv=$('inTime').value;
+        if(dv&&tv){
+          var t=new Date(dv+'T'+tv+':00').getTime();
+          if(!isNaN(t)) draft.ts=t;
+        }
+        draft.note=$('inNote').value.trim();
+        var dup=entries.some(function(x){
+          return String(x.id)!==String(editingId||'') && sameRecord(x,draft);
+        });
+        if(dup){
+          toast('這個時間已有相同紀錄，未重複儲存');
+          return;
+        }
+        var msg, syncId=null;
+        if(editingId!=null){
+          var i=entries.findIndex(function(x){return String(x.id)===String(editingId)});
+          if(i>-1){ draft.id=entries[i].id; entries[i]=draft; syncId=draft.id; }
+          msg='已更新';
+        }else{
+          draft.id=Date.now()+''+Math.floor(Math.random()*1000);
+          entries.push(draft);
+          syncId=draft.id;
+          msg='已記下 '+fmtTime(draft.ts);
+        }
+        save(); closeSheet(); render(); toast(msg);
+        if(syncId)setTimeout(function(){ cloudPush([syncId]); },0);
+      }finally{
+        saving=false;
+        btn.disabled=false;
+        btn.textContent='儲 存';
+      }
+    },30);
   });
 
   $('delBtn').addEventListener('click',function(){
     if(editingId==null)return;
     if(!confirm('確定刪除這筆紀錄？'))return;
-    entries=entries.filter(function(x){return String(x.id)!==String(editingId)});
-    cloudDel(editingId);
+    var delId=editingId;
+    entries=entries.filter(function(x){return String(x.id)!==String(delId)});
+    myEntries=entries;
     save(); closeSheet(); render(); toast('已刪除');
+    setTimeout(function(){ cloudDel(delId); },0);
   });
 
   var toastTimer=null;
@@ -1062,6 +1135,33 @@
     $('fabWrap').style.display='';
     render();
   });
+
+  /* ---------- 清理完全重複：連按/同步事故產生的同內容多筆 ---------- */
+  function refreshDupLink(){
+    var el=$('cleanDupLink');
+    if(!el)return;
+    var n=viewData?0:splitDuplicates(entries).dups.length;
+    el.textContent=n?'清理重複（'+n+'）':'清理重複';
+    if(n){
+      $('dupText').textContent='發現 '+n+' 筆完全重複，統計已先排除';
+      $('dupBar').classList.add('show');
+    }else{
+      $('dupBar').classList.remove('show');
+    }
+  }
+  function cleanupDuplicates(){
+    if(viewData){ toast('檢視模式不能清理，請在記錄者手機操作'); return; }
+    var dd=splitDuplicates(entries);
+    if(!dd.dups.length){ toast('沒有發現完全重複的紀錄'); return; }
+    if(!confirm('發現 '+dd.dups.length+' 筆完全重複（同時間、型態、顏色、感受、備註）。保留第一筆，刪除其他重複？'))return;
+    var ids=dd.dups.map(function(e){return e.id});
+    entries=dd.keep;
+    myEntries=entries;
+    save(); render(); toast('已清理 '+dd.dups.length+' 筆重複');
+    if(cloudCode)setTimeout(function(){ cloudDeleteMany(ids); },0);
+  }
+  $('cleanDupLink').addEventListener('click',cleanupDuplicates);
+  $('dupCleanBtn').addEventListener('click',cleanupDuplicates);
 
   /* ---------- 雲端同步面板 ---------- */
   if(DEMO)$('cloudLink').style.display='none';
