@@ -279,6 +279,24 @@
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
+  /* ---------- App 內確認框：不用原生 confirm，避免手機/PWA 彈窗被擋 ---------- */
+  .cfm{
+    position:fixed;inset:0;z-index:60;display:none;
+    align-items:flex-end;justify-content:center;
+    background:rgba(42,36,28,.42);padding:18px 18px calc(env(safe-area-inset-bottom,0px) + 18px);
+  }
+  .cfm.show{display:flex}
+  .cfm-card{
+    width:100%;max-width:430px;background:var(--paper);border-radius:20px;
+    padding:18px 18px 14px;box-shadow:0 18px 50px rgba(42,36,28,.28);
+  }
+  .cfm-t{font-size:15px;font-weight:700;letter-spacing:.12em;margin-bottom:8px}
+  .cfm-m{font-size:14px;line-height:1.65;color:var(--ink-2);margin-bottom:15px;white-space:pre-line}
+  .cfm-row{display:flex;gap:10px}
+  .cfm-row button{flex:1;border-radius:12px;padding:12px 0;font-family:var(--sans);font-size:14px;cursor:pointer;border:1px solid var(--line)}
+  .cfm-cancel{background:var(--card);color:var(--ink)}
+  .cfm-ok{background:var(--danger);color:#FBF6EE;border-color:var(--danger);font-weight:700;letter-spacing:.08em}
+
   .export-line{
     text-align:center;padding:6px 22px calc(env(safe-area-inset-bottom,0px) + 116px);
     font-size:11px;color:var(--ink-3);letter-spacing:.08em;
@@ -467,6 +485,17 @@
   <div class="sheet-foot">
     <button class="del-btn" id="delBtn" style="display:none">刪除此筆</button>
     <button class="save-btn" id="saveBtn">儲 存</button>
+  </div>
+</div>
+
+<div class="cfm" id="confirmBox" role="dialog" aria-modal="true">
+  <div class="cfm-card">
+    <div class="cfm-t">確 認 刪 除</div>
+    <div class="cfm-m" id="confirmMsg"></div>
+    <div class="cfm-row">
+      <button type="button" class="cfm-cancel" id="confirmCancel">取消</button>
+      <button type="button" class="cfm-ok" id="confirmOk">刪除</button>
+    </div>
   </div>
 </div>
 
@@ -1079,19 +1108,38 @@
     },30);
   });
 
+  function askConfirm(msg,okText){
+    return new Promise(function(resolve){
+      var box=$('confirmBox'), ok=$('confirmOk'), cancel=$('confirmCancel');
+      $('confirmMsg').textContent=msg;
+      ok.textContent=okText||'確定';
+      box.classList.add('show');
+      function finish(v){
+        box.classList.remove('show');
+        ok.onclick=cancel.onclick=box.onclick=null;
+        resolve(v);
+      }
+      ok.onclick=function(){finish(true)};
+      cancel.onclick=function(){finish(false)};
+      box.onclick=function(e){ if(e.target===box)finish(false); };
+    });
+  }
+
   $('delBtn').addEventListener('click',function(){
     if(editingId==null)return;
     var victim=entries.filter(function(x){return String(x.id)===String(editingId)})[0];
     if(!victim)return;
     var group=entries.filter(function(x){return sameRecord(x,victim)});
     var ask=group.length>1?'這筆有 '+group.length+' 份重複副本，會一起刪除。確定？':'確定刪除這筆紀錄？';
-    if(!confirm(ask))return;
-    var delIds={};
-    group.forEach(function(e){ delIds[String(e.id)]=1; });
-    entries=entries.filter(function(x){return !delIds[String(x.id)]});
-    myEntries=entries;
-    save(); closeSheet(); render(); toast(group.length>1?'已一起刪除 '+group.length+' 份重複':'已刪除');
-    setTimeout(function(){ cloudDeleteMany(Object.keys(delIds)); },0);
+    askConfirm(ask,'刪除').then(function(ok){
+      if(!ok)return;
+      var delIds={};
+      group.forEach(function(e){ delIds[String(e.id)]=1; });
+      entries=entries.filter(function(x){return !delIds[String(x.id)]});
+      myEntries=entries;
+      save(); closeSheet(); render(); toast(group.length>1?'已一起刪除 '+group.length+' 份重複':'已刪除');
+      setTimeout(function(){ cloudDeleteMany(Object.keys(delIds)); },0);
+    });
   });
 
   var toastTimer=null;
@@ -1176,12 +1224,14 @@
     if(viewData){ toast('檢視模式不能清理，請在記錄者手機操作'); return; }
     var dd=splitDuplicates(entries);
     if(!dd.dups.length){ toast('沒有發現完全重複的紀錄'); return; }
-    if(!confirm('發現 '+dd.dups.length+' 筆完全重複（同時間、型態、顏色、感受、備註）。保留第一筆，刪除其他重複？'))return;
-    var ids=dd.dups.map(function(e){return e.id});
-    entries=dd.keep;
-    myEntries=entries;
-    save(); render(); toast('已清理 '+dd.dups.length+' 筆重複');
-    if(cloudCode)setTimeout(function(){ cloudDeleteMany(ids); },0);
+    askConfirm('發現 '+dd.dups.length+' 筆完全重複（同時間、型態、顏色、感受、備註）。保留第一筆，刪除其他重複？','刪除重複').then(function(ok){
+      if(!ok)return;
+      var ids=dd.dups.map(function(e){return e.id});
+      entries=dd.keep;
+      myEntries=entries;
+      save(); render(); toast('已清理 '+dd.dups.length+' 筆重複');
+      if(cloudCode)setTimeout(function(){ cloudDeleteMany(ids); },0);
+    });
   }
   $('cleanDupLink').addEventListener('click',cleanupDuplicates);
   $('dupCleanBtn').addEventListener('click',cleanupDuplicates);
